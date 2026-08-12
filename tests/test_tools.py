@@ -7,22 +7,6 @@ from ziroom_mcp.server import create_mcp_server
 from ziroom_mcp.service import ZiroomService
 
 
-class FakeDetailCrawler:
-    def crawl(self, url: str, **options):
-        return {
-            "listing_id": "123456",
-            "url": url,
-            "fetched_at": "2026-08-12T10:00:00+08:00",
-            "listing": {
-                "listing_id": "123456",
-                "title": "测试小区·3居室-南卧",
-                "payments": [{"rent": 1800, "service": 180, "monthly_total": 1980}],
-            },
-            "report_markdown": "# 自如房源信息报告",
-            "options": options,
-        }
-
-
 async def call(server, name: str, **arguments):
     result = await server.call_tool(name, arguments)
     assert result.is_error is False
@@ -32,9 +16,7 @@ async def call(server, name: str, **arguments):
 
 @pytest.fixture
 def mcp_server():
-    return create_mcp_server(
-        ZiroomService(FakeBackend(), detail_crawler=FakeDetailCrawler())
-    )
+    return create_mcp_server(ZiroomService(FakeBackend()))
 
 
 @pytest.mark.asyncio
@@ -70,11 +52,6 @@ async def test_listing_detail_tool_is_stateless_and_structured(mcp_server):
     assert result["url"] == url
     assert result["listing"]["payments"][0]["monthly_total"] == 1980
     assert result["report_markdown"].startswith("# 自如房源信息报告")
-    assert result["options"] == {
-        "timeout_seconds": 15,
-        "retries": 2,
-        "include_report": True,
-    }
 
 
 @pytest.mark.asyncio

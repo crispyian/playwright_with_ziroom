@@ -19,6 +19,14 @@ from .models import BackendSnapshot
 
 
 class BrowserBackend(Protocol):
+    async def get_listing_detail(
+        self,
+        url: str,
+        timeout_seconds: int,
+        retries: int,
+        include_report: bool,
+    ) -> dict[str, Any]: ...
+
     async def open(self, city: str, url: str) -> Any: ...
 
     async def close(self, handle: Any) -> None: ...
@@ -125,6 +133,38 @@ class FakeHandle:
 
 class FakeBackend:
     """Deterministic backend for tool and state-machine tests."""
+
+    async def get_listing_detail(
+        self,
+        url: str,
+        timeout_seconds: int = 30,
+        retries: int = 4,
+        include_report: bool = True,
+    ) -> dict[str, Any]:
+        from .detail import validate_listing_url
+
+        normalized_url, listing_id = validate_listing_url(url)
+        report = "# 自如房源信息报告\n\n测试详情。" if include_report else None
+        return {
+            "listing_id": listing_id,
+            "url": normalized_url,
+            "fetched_at": "2026-08-12T10:00:00+08:00",
+            "listing": {
+                "listing_id": listing_id,
+                "url": normalized_url,
+                "title": "测试小区·3居室-南卧",
+                "payments": [
+                    {
+                        "type": "月付",
+                        "rent": 1800,
+                        "service": 180,
+                        "deposit": 1800,
+                        "monthly_total": 1980,
+                    }
+                ],
+            },
+            "report_markdown": report,
+        }
 
     async def open(self, city: str, url: str) -> FakeHandle:
         return FakeHandle(city=city, base_url=url)
@@ -282,6 +322,31 @@ class PlaywrightBackend:
             if executable:
                 launch_args["executable_path"] = executable
             self._browser = await self._playwright.chromium.launch(**launch_args)
+
+    async def get_listing_detail(
+        self,
+        url: str,
+        timeout_seconds: int = 30,
+        retries: int = 4,
+        include_report: bool = True,
+    ) -> dict[str, Any]:
+        from .detail import crawl_listing
+
+        await self._ensure_browser()
+        context = await self._browser.new_context(viewport={"width": 1440, "height": 900})
+        try:
+            page = await context.new_page()
+            return await crawl_listing(
+                page,
+                url,
+                timeout_seconds=timeout_seconds,
+                retries=retries,
+                include_report=include_report,
+                reference_path=Path(__file__).with_name("assets")
+                / "digit-reference.png",
+            )
+        finally:
+            await context.close()
 
     @staticmethod
     def _find_browser() -> str | None:

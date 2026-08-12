@@ -109,6 +109,29 @@ async def test_live_create_schema_results_and_close():
     os.getenv("ZIROOM_LIVE_TEST") != "1",
     reason="set ZIROOM_LIVE_TEST=1 to run live website tests",
 )
+async def test_live_listing_detail_uses_playwright():
+    backend = PlaywrightBackend(headless=False)
+    service = ZiroomService(backend)
+    try:
+        result = await service.get_listing_detail(
+            os.getenv(
+                "ZIROOM_LIVE_DETAIL_URL",
+                "https://wh.ziroom.com/x/796030388.html",
+            )
+        )
+        assert result["listing_id"].isdigit()
+        assert result["listing"]["title"]
+        assert result["listing"]["payments"]
+        assert result["report_markdown"].startswith("# 自如房源信息报告")
+    finally:
+        await backend.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    os.getenv("ZIROOM_LIVE_TEST") != "1",
+    reason="set ZIROOM_LIVE_TEST=1 to run live website tests",
+)
 async def test_live_hidden_filter_remains_clickable_after_navigation():
     backend = PlaywrightBackend(headless=False)
     service = ZiroomService(backend)

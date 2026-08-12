@@ -5,6 +5,27 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from ziroom_mcp.backends import PlaywrightBackend
+from ziroom_mcp.detail import parse_roommates, validate_listing_url
+
+
+def test_validate_listing_url_accepts_query_and_rejects_non_detail_url():
+    url = "https://wh.ziroom.com/x/796030388.html?query_session_id=123"
+    assert validate_listing_url(url) == (url, "796030388")
+    with pytest.raises(ValueError, match="自如详情页"):
+        validate_listing_url("https://wh.ziroom.com/z/")
+
+
+def test_parse_roommates_normalizes_direction_and_stay():
+    result = parse_roommates(
+        [
+            {"rented": True, "paragraphs": ["01卧 入住6个月", "男 互联网"]},
+            {"rented": False, "paragraphs": ["02卧", "南 12.5㎡"]},
+        ]
+    )
+    assert result == [
+        {"room": "01卧", "info": "入住6个月；男；互联网"},
+        {"room": "02卧", "info": "朝南；12.5㎡"},
+    ]
 
 
 def test_filters_open_url_adds_flag_without_losing_filters():

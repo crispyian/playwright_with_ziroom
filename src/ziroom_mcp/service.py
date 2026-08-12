@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 import copy
-import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .backends import BrowserBackend
-from .detail import SkillDetailCrawler
 from .models import CITY_URLS, Checkpoint, SearchSession
 
 
 class ZiroomService:
     FIND_WAY_FIELDS = frozenset({"location", "area", "metro"})
 
-    def __init__(
-        self,
-        backend: BrowserBackend,
-        detail_crawler: SkillDetailCrawler | None = None,
-    ):
+    def __init__(self, backend: BrowserBackend):
         self.backend = backend
-        self.detail_crawler = detail_crawler or SkillDetailCrawler()
         self.sessions: dict[str, SearchSession] = {}
 
     async def get_listing_detail(
@@ -32,13 +25,12 @@ class ZiroomService:
         retries: int = 4,
         include_report: bool = True,
     ) -> dict[str, Any]:
-        """Crawl one detail URL without creating a browser search session."""
-        return await asyncio.to_thread(
-            self.detail_crawler.crawl,
+        """Crawl one detail URL in an isolated Playwright browser context."""
+        return await self.backend.get_listing_detail(
             url,
-            timeout_seconds=timeout_seconds,
-            retries=retries,
-            include_report=include_report,
+            timeout_seconds,
+            retries,
+            include_report,
         )
 
     async def create_search_session(self, city: str) -> dict[str, Any]:

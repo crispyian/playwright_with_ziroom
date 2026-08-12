@@ -30,11 +30,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m playwright install chromium
 ```
 
-详情抓取复用 `ziroom-house-report` Skill 的传统 HTTP 爬虫，不启动浏览器。默认会从同级的 `get_ziroom_information/ziroom-house-report/scripts/crawl_ziroom.py` 定位脚本；目录不同时请显式设置：
-
-```powershell
-$env:ZIROOM_DETAIL_CRAWLER="C:\path\to\ziroom-house-report\scripts\crawl_ziroom.py"
-```
+详情抓取与搜索共用同一个 Playwright 浏览器进程。每次 `get_listing_detail` 调用会创建独立 BrowserContext，读取完成后立即关闭，不会污染已有搜索会话。价格数字精灵图通过 Playwright 请求上下文下载并解码。
 
 ## 启动
 

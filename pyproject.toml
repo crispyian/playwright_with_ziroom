@@ -5,11 +5,9 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ziroom-mcp"
 version = "0.1.0"
-description = "Stateful MCP server for Ziroom rental filtering"
+description = "Playwright MCP server for Ziroom rental search and listing details"
 requires-python = ">=3.11"
 dependencies = [
-  "beautifulsoup4>=4.12,<5",
-  "curl_cffi>=0.16,<1",
   "mcp>=2.0.0",
   "Pillow>=12,<13",
   "playwright>=1.62.0",
@@ -26,6 +24,9 @@ ziroom-mcp = "ziroom_mcp.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+ziroom_mcp = ["assets/*.png"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
