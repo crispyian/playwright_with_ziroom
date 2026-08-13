@@ -19,6 +19,21 @@ def mcp_server():
     return create_mcp_server(ZiroomService(FakeBackend()))
 
 
+class NonRetainingLeaseBackend(FakeBackend):
+    async def schema(self, handle):
+        schema = await super().schema(handle)
+        lease = next(
+            field for field in schema["fields"] if field["field_id"] == "lease"
+        )
+        lease["options"].append("半年租（7-11个月）")
+        return schema
+
+    async def select_option(self, handle, field_id, option):
+        if field_id == "lease" and option == "半年租（7-11个月）":
+            return
+        await super().select_option(handle, field_id, option)
+
+
 @pytest.mark.asyncio
 async def test_all_tools_are_registered(mcp_server):
     tools = await mcp_server.list_tools()
@@ -279,3 +294,30 @@ async def test_state_version_rejects_stale_agent_call(mcp_server):
             "set_sort",
             {"session_id": session_id, "option": "价格", "expected_version": 0},
         )
+
+
+@pytest.mark.asyncio
+async def test_page_not_retaining_option_returns_structured_skip():
+    service = ZiroomService(NonRetainingLeaseBackend())
+    server = create_mcp_server(service)
+    created = await call(server, "create_search_session", city="武汉")
+    session_id = created["session_id"]
+
+    result = await call(
+        server,
+        "select_filter_option",
+        session_id=session_id,
+        field_id="lease",
+        option="半年租（7-11个月）",
+        expected_version="0",
+    )
+
+    assert result["applied"] is False
+    assert result["skipped"] is True
+    assert result["state_changed"] is False
+    assert result["restored"] is True
+    assert result["reason"] == "page_did_not_retain_option"
+    assert result["state_version"] == 0
+    assert result["active_filters"] == {}
+    assert "半年租（7-11个月）" in result["available_options"]
+    assert service.sessions[session_id].checkpoints == {}

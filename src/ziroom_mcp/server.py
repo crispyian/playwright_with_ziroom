@@ -53,7 +53,7 @@ def create_mcp_server(service: ZiroomService) -> MCPServer:
         option: str,
         expected_version: int | None = None,
     ) -> dict[str, Any]:
-        """选择 get_filter_schema 当前返回的单选或多选筛选标签。"""
+        """选择当前标签；页面未保留时返回 skipped=true，而不是工具错误。"""
         return await service.select_filter_option(
             session_id, field_id, option, expected_version
         )

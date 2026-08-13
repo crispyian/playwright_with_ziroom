@@ -87,11 +87,11 @@ $env:ZIROOM_HEADLESS="1"
 4. 所有修改工具使用同一个 `session_id`，并传入上一步返回的 `state_version`。
 5. 每次修改后检查 `has_results`。
 6. 若为 `false`，使用本次返回的 `checkpoint` 调用 `restore_checkpoint`，并将 `reason` 设为 `empty_results`。
-7. 若修改工具直接报错，由于没有可用 `checkpoint`，调用 `get_filter_schema` 确认原状态和版本；位置条件进入下一兜底项，其他条件记录为不可用并继续。
+7. 若返回 `skipped=true` 和 `reason=page_did_not_retain_option`，说明页面没有保留本次标签且工具已恢复原状态；不得调用 `restore_checkpoint`，应刷新 schema 后记录为不可用或按业务规则有限重试。其他修改工具对应返回 `reason=page_did_not_retain_change`。
 8. 最终调用 `get_results`，通过 `expected_filters` 校验所有应保留的条件。
 9. 完成后调用 `close_search_session`。
 
-可预期的筛选冲突不会作为工具错误返回。当前页面没有选项、选项已经应用，或 `location`/`area`/`metro` 冲突时，修改工具返回 `skipped=true`、`state_changed=false`，保持原 `state_version` 和全部已选条件；Agent 应记录原因并继续下一项。真正的版本冲突、会话失效、站点故障和内部错误仍会作为工具错误返回。
+可预期的筛选冲突不会作为工具错误返回。当前页面没有选项、选项已经应用、页面没有保留变更，或 `location`/`area`/`metro` 冲突时，修改工具返回 `skipped=true`、`state_changed=false`，保持原 `state_version` 和全部已选条件；Agent 应记录原因并继续下一项。真正的版本冲突、会话失效、站点故障和内部错误仍会作为工具错误返回。
 
 ## 测试
 

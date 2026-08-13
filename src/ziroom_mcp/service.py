@@ -248,6 +248,7 @@ class ZiroomService:
                 )
 
             field = self._schema_field(schema, field_id)
+            available_options: list[str] | None = None
             if action["tool"] == "select_filter_option":
                 available_options = [] if field is None else field.get("options", [])
                 if not self._option_available(field_id, action["value"], available_options):
@@ -292,7 +293,19 @@ class ZiroomService:
                 if not self._action_applied(action, after.active_filters):
                     await self.backend.restore(session.handle, before)
                     session.checkpoints.pop(checkpoint_id, None)
-                    raise RuntimeError("页面未保留本次筛选条件，已自动恢复")
+                    return await self._skipped_mutation(
+                        session_id,
+                        session,
+                        before,
+                        action,
+                        reason=(
+                            "page_did_not_retain_option"
+                            if action["tool"] == "select_filter_option"
+                            else "page_did_not_retain_change"
+                        ),
+                        available_options=available_options,
+                        restored=True,
+                    )
             except LookupError:
                 # 页面在 schema 读取后动态变化时，将不可用选项转成可继续的跳过响应。
                 try:
@@ -352,6 +365,7 @@ class ZiroomService:
         reason: str,
         available_options: list[str] | None = None,
         covered_by: dict[str, Any] | None = None,
+        restored: bool = False,
     ) -> dict[str, Any]:
         result = await self.backend.results(session.handle, 1)
         response: dict[str, Any] = {
@@ -373,6 +387,8 @@ class ZiroomService:
             response["available_options"] = available_options
         if covered_by is not None:
             response["covered_by"] = covered_by
+        if restored:
+            response["restored"] = True
         return response
 
     def _session(self, session_id: str) -> SearchSession:
