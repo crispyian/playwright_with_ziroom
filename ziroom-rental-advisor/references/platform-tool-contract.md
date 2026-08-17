@@ -15,6 +15,16 @@ task(subagent_type="general-purpose", description="...")
 阶段隔离通过 `description` 中的中文角色、必读子技能路径、输入输出和边界实现，不依赖平台注册自定义 subagent type。
 若首次执行返回明确的工具缺失，后续由主智能体直接回退执行，不再调用另一个子智能体。
 
+## 主智能体入口与出口能力
+
+主智能体必须具备：
+
+- `ls`、`read_file`、`write_file`：动态发现 Word 附件，读取 `manifest.json` 与平台提取的 `content.md`，写入内部中转文件。
+- `export_generic_word_docx`：把已验收的 Markdown 报告草稿导出为唯一最终 `.docx` 交付物。
+- `publish_workspace_file`：仅当导出工具未直接返回已发布下载信息时，发布它生成的 `.docx`；不得发布内部 Markdown 或 JSON。
+
+附件哈希路径每次不同，禁止硬编码。Word 二进制文件不直接交给业务阶段；初始需求通过 `/attachments/<hash>/content.md` 提取后写入 `/outputs/.../request.extracted.md`。综合报告子智能体只生成内部 Markdown 草稿，Word 导出由主智能体完成。
+
 ## 各阶段必需能力
 
 ### 需求规划阶段
@@ -73,7 +83,7 @@ task(subagent_type="general-purpose", description="...")
 - 文件读取和新文件写入。
 - 执行已有评分脚本的能力。
 
-不需要自如搜索、详情读取或地图 MCP。
+不需要自如搜索、详情读取、地图 MCP 或 Word 导出工具。
 
 ## 子智能体工具预检
 

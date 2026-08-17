@@ -113,3 +113,5 @@
 - 页面价格、状态、室友和合同信息是 Playwright 读取时的快照。
 - 月度合计不包含未展示的水电燃气、网络和生活成本。
 - 不展示内部路径、MCP 原始 JSON、checkpoint、模型推理或工具诊断过程。
+- 本模板生成的是 Word 导出用 Markdown 草稿：只保留一个一级标题，不写封面占位符、下载说明或内部文件说明。
+- Markdown 草稿不得直接发布；由父任务使用 `/skills/ziroom-rental-advisor/references/templates/styles.json` 导出为 `.docx`。

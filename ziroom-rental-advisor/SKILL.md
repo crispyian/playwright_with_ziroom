@@ -1,6 +1,7 @@
 ---
 name: ziroom-rental-advisor
-description: 当用户希望根据中文租房需求搜索自如房源、用 Playwright 获取逐套详情、通过高德 MCP 计算通勤、检索已绑定知识库评估其他需求，并生成带硬性条件验证、排名、风险和看房建议的中文报告时使用。适用于从需求规范化、实时筛选、房源补全、知识证据到租房决策报告的完整流水线。
+description: 当用户上传 Word 版中文租房需求，希望搜索自如房源、用 Playwright 获取逐套详情、通过高德 MCP 计算通勤、检索已绑定知识库评估其他需求，并最终取得 Word 版中文租房决策报告时使用。适用于从 Word 需求解析、规范化、实时筛选、房源补全、知识证据到 Word 报告交付的完整流水线。
+allowed-tools: ls glob read_file write_file task write_todos execute export_generic_word_docx publish_workspace_file
 ---
 
 # 自如租房顾问
@@ -24,7 +25,7 @@ description: 当用户希望根据中文租房需求搜索自如房源、用 Pla
 | 房源搜索员 | `general-purpose` | `subskills/rental-search/SKILL.md` | `search-results.attempt-NNN.json` |
 | 房源调查员 | `general-purpose` | `subskills/listing-enrichment/SKILL.md` | 单套 `record.json` |
 | 知识评估员 | `general-purpose` | `subskills/knowledge-evaluation/SKILL.md` | 单套 `knowledge.json` |
-| 决策分析员 | `general-purpose` | `subskills/comparison-report/SKILL.md` | 排名、报告和最终数据 |
+| 决策分析员 | `general-purpose` | `subskills/comparison-report/SKILL.md` | 排名和 Word 导出用 Markdown 草稿 |
 
 相邻依赖阶段必须串行。不同房源的补全或知识评估任务可以并行，每批最多 3 个；同一阶段内同一房源只能由一个子智能体写入自己的目录。
 
@@ -37,8 +38,7 @@ description: 当用户希望根据中文租房需求搜索自如房源、用 Pla
 ```text
 /skills/ziroom-rental-advisor/                 只读技能资源
 /outputs/ziroom-rental-advisor/run-NNN/         单次运行产物
-/outputs/自如租房综合报告-run-NNN.md             最终报告
-/outputs/自如租房综合数据-run-NNN.json           最终结构化结果
+/outputs/自如租房综合报告-run-NNN.docx           唯一最终交付物
 ```
 
 使用 `glob` 查询 `/outputs/ziroom-rental-advisor/run-*`，选择未使用的最小连续编号。不要先 `ls` 一个可能不存在的目录。不得删除、覆盖或复用旧运行目录。
@@ -49,15 +49,24 @@ description: 当用户希望根据中文租房需求搜索自如房源、用 Pla
 
 使用 `write_todos` 维护：需求规划、房源搜索、逐套补全、知识评估、综合报告、发布交付。子智能体不得修改主任务清单。
 
-将用户本轮完整需求一次性写入：
+使用 `ls /attachments/` 动态发现附件，读取每个候选目录的 `manifest.json`，根据原始文件名、`source_path` 或媒体类型识别 Word 文件。入口必须恰好有一个 Word 附件（`.docx`，或平台已成功提取的 `.doc`）：
+
+- 没有 Word：停止并请用户上传 Word 需求文档。
+- 有多个 Word：停止并列出原始文件名，请用户指定一个；不得自行拼接。
+- 选定 Word 的 `/attachments/<hash>/content.md` 必须存在且非空；它是平台从 Word 提取的权威文本入口，不直接解析二进制 `source.docx`。
+
+将 `content.md` 原样读取后一次性写入内部中转文件，并记录来源元数据：
 
 ```text
-/outputs/ziroom-rental-advisor/run-NNN/request.md
+/outputs/ziroom-rental-advisor/run-NNN/request.extracted.md
+/outputs/ziroom-rental-advisor/run-NNN/input-source.json
 ```
+
+`input-source.json` 至少记录原始文件名、附件 `manifest.json` 路径、`source_path`、`content.md` 路径和内部中转路径。用户聊天文字只用于选择附件或补充澄清，不得静默覆盖 Word 正文中的条件。
 
 ### 2. 需求规划
 
-调用 `task(subagent_type="general-purpose")`，在描述中指定角色“需求规划员”和 `/skills/ziroom-rental-advisor/subskills/requirement-planning/SKILL.md`，要求第一步完整读取后再完成：
+调用 `task(subagent_type="general-purpose")`，在描述中指定角色“需求规划员”和 `/skills/ziroom-rental-advisor/subskills/requirement-planning/SKILL.md`，将 `request.extracted.md` 作为唯一需求正文输入，并要求第一步完整读取后再完成：
 
 1. 中文需求规范化。
 2. 高德工作地点解析。
@@ -132,7 +141,7 @@ record.json
 
 知识库工具缺失时先尝试主智能体工具回退。知识库未绑定、无权限或 `list_kbs` 未返回可用库属于外部依赖不可用，不视为“子智能体没有工具”；主智能体不得伪造或改用公开网页代替知识库。
 
-### 6. 评分与综合报告
+### 6. 评分与报告草稿
 
 生成一次性的记录清单：
 
@@ -148,17 +157,32 @@ record.json
 
 ```text
 /outputs/ziroom-rental-advisor/run-NNN/ranking.attempt-NNN.json
-/outputs/自如租房综合数据-run-NNN.json
-/outputs/自如租房综合报告-run-NNN.md
+/outputs/ziroom-rental-advisor/run-NNN/report-draft.md
 ```
 
 `no_verified_match` 和 `no_eligible_listings` 是正常业务结果，不得改写成程序失败，也不得把淘汰房源包装为推荐结果。
 
-验收上述文件后，主智能体一次性写入 `run-manifest.json`，记录本次实际采用的需求 attempt、搜索 attempt、每套实际采用的普通或主智能体回退目录、记录清单、排名 attempt 和两个最终文件。不要在运行过程中提前创建或覆盖该清单。
+验收排名 JSON 可解析、报告草稿非空并且分支与排名状态一致。报告草稿只是 Word 导出的内部源文件，不是用户最终输出，不得发布。
 
-### 7. 发布
+### 7. Word 导出与交付
 
-发布前重新确认 `records-manifest.json`、`ranking.attempt-NNN.json`、`run-manifest.json`、最终 Markdown 和最终 JSON 全部存在且相互引用一致。缺少任一文件时禁止发布。仅发布最终 Markdown 与最终结构化 JSON，不发布详情抓取文件或 MCP 原始响应。最终回复概述候选数、成功补全数、合格/待确认/淘汰数、前三名或无匹配结论、主要限制和下载链接。
+1. 用 `read_file` 回读 `report-draft.md`，确认标题只出现一次、不包含内部路径、MCP 原始 JSON、checkpoint、模型推理或工具诊断。
+2. 一次性写入 `run-manifest.json`，记录输入 Word 的 `input-source.json`、实际采用的需求 attempt、搜索 attempt、每套普通或主智能体回退目录、记录清单、排名 attempt、报告草稿和计划生成的 Word 文件名。不要提前创建或覆盖该清单。
+3. 重新确认 `input-source.json`、`records-manifest.json`、`ranking.attempt-NNN.json`、`report-draft.md` 和 `run-manifest.json` 全部存在且相互引用一致；缺少任一文件时禁止导出。
+4. 调用 `export_generic_word_docx`：
+
+```text
+filename="自如租房综合报告-run-NNN.docx"
+file_path="/outputs/ziroom-rental-advisor/run-NNN/report-draft.md"
+template_path=null
+style_config_path="/skills/ziroom-rental-advisor/references/templates/styles.json"
+content_placeholder="{{MARKDOWN_CONTENT}}"
+placeholders=null
+```
+
+5. 只有工具返回 `success=true` 且提供 `.docx` 文件信息时才继续；使用 `publish_workspace_file` 只发布该 `.docx`。若导出工具已经返回等效的已发布下载信息，则不得重复发布。
+6. 最终只交付该 Word 文档；不得发布 `report-draft.md`、排名 JSON、最终结构化 JSON、详情抓取文件或 MCP 原始响应。
+7. 最终回复概述候选数、成功补全数、合格/待确认/淘汰数、前三名或无匹配结论、主要限制，并原样展示 Word 下载信息。
 
 ## task 描述契约
 
@@ -209,7 +233,8 @@ subagent_type：general-purpose
 - 任一已采用房源缺少 `detail.json`、`detail.md`、`commute.json` 或 `record.json`。
 - 主智能体回退未写入 `main-fallback-attempt-NNN/`，或记录清单仍引用原故障占位路径。
 - 同一逻辑运行同时出现 `/outputs/...` 与 `/tmp/outputs/...`、`/work/...` 等不同根路径。
-- 缺少记录清单、排名 attempt 或最终 `run-manifest.json`。
+- 缺少输入来源记录、记录清单、排名 attempt、报告草稿或最终 `run-manifest.json`。
+- Word 导出失败、返回文件不是 `.docx`，或没有可用的文件/下载信息。
 
 ## 完成条件
 
@@ -221,6 +246,7 @@ subagent_type：general-purpose
 4. 存在知识需求时，所有纳入评分的房源都有知识评估状态或明确失败记录。
 5. `records-manifest.json` 只引用已验收的普通或主智能体回退记录路径。
 6. 评分脚本成功生成排名结果。
-7. `run-manifest.json` 已生成并与记录清单、排名和两个最终文件一致。
-8. 最终 Markdown 与 JSON 已写入 `/outputs/` 根目录。
-9. 两个最终文件均已发布。
+7. `run-manifest.json` 已生成并与输入来源、记录清单、排名、报告草稿和计划 Word 文件名一致。
+8. `export_generic_word_docx` 已从已验收的 `report-draft.md` 成功生成 `.docx`。
+9. 该 `.docx` 已由导出工具直接提供已发布下载信息，或已通过 `publish_workspace_file` 发布。
+10. 只向用户交付一个最终 Word 文档，所有 Markdown/JSON 均保持为未发布的内部产物。
